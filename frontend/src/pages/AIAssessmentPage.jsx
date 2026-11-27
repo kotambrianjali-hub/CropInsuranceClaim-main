@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Activity, ShieldAlert, CheckCircle2, AlertTriangle, FileText, Info, Play, Loader2, Sparkles, Database } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { assessClaim } from "../services/api";
+import { CropLossAnalyzerCard } from "../components/CropLossAnalyzerCard";
 
 export function AIAssessmentPage() {
   const { claims, updateClaimAIAssessment, backendConnected } = useApp();
@@ -61,6 +62,32 @@ export function AIAssessmentPage() {
       setIsEvaluating(false);
     }
   };
+
+  if (claims.length === 0) {
+    return (
+      <div className="page-container">
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">
+              <Activity size={28} />
+              <span>Crop Condition & Anomaly Assessment Workspace</span>
+            </h1>
+            <p className="page-subtitle">
+              Authorized multi-source evidence verification correlating field telemetry, weather indices, and satellite observations.
+            </p>
+          </div>
+        </div>
+
+        <div className="card" style={{ textAlign: "center", padding: "50px 24px" }}>
+          <Activity size={48} style={{ color: "var(--text-muted)", margin: "0 auto 16px" }} />
+          <h3 style={{ fontSize: "1.2rem", fontWeight: 700, marginBottom: 8 }}>No Claims Filed in Database Yet</h3>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", maxWidth: 480, margin: "0 auto 20px" }}>
+            Automated multi-modal condition scoring and satellite anomaly inference become active when an insurance claim is filed by a farmer.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
@@ -206,6 +233,11 @@ export function AIAssessmentPage() {
             In compliance with Section 10.C, algorithmic indicators are advisory. Legal insurance payout decisions are issued exclusively by authorized Insurance Officers.
           </p>
         </div>
+      </div>
+
+      {/* Live Weather Oracle & Yield Shortfall Loss Engine */}
+      <div style={{ marginBottom: 24 }}>
+        <CropLossAnalyzerCard key={claim?.id || "none"} claim={claim} />
       </div>
 
       {/* Multi-Evidence Fusion Summary */}

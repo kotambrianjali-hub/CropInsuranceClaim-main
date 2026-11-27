@@ -18,10 +18,14 @@ import {
   FileBadge,
   KeyRound,
   Layers,
-  HelpCircle
+  HelpCircle,
+  Mic
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import { loginUser } from "../services/api";
+import { useLocale } from "../locales";
+import { loginUser, registerUser } from "../services/api";
+import { VoiceRegistrationWizard } from "../components/VoiceRegistrationWizard";
+import { speakPrompt } from "../utils/voiceParser";
 
 const ROLE_METADATA = {
   FARMER: {
@@ -31,19 +35,7 @@ const ROLE_METADATA = {
     subtitle: "Register land survey plots, track IoT sensor metrics, and submit automated parametric claims.",
     icon: Sprout,
     accentColor: "var(--color-primary)",
-    softBg: "var(--color-primary-soft)",
-    demoCreds: {
-      name: "Ramesh C. Patil",
-      email: "ramesh.farmer@agrishield.org",
-      phone: "+91 98451 23456",
-      state: "Karnataka",
-      district: "Dharwad",
-      village: "Navalgund",
-      survey: "SY-482/B",
-      acres: "4.5",
-      crop: "Cotton",
-      aadhaarLast4: "4819"
-    }
+    softBg: "var(--color-primary-soft)"
   },
   INSURER: {
     key: "INSURER",
@@ -52,16 +44,7 @@ const ROLE_METADATA = {
     subtitle: "Adjudicate multi-source claim evidence, verify PMFBY parametric entitlement, and authorize state changes.",
     icon: ShieldCheck,
     accentColor: "var(--color-accent-amber)",
-    softBg: "var(--color-amber-soft)",
-    demoCreds: {
-      name: "Dr. Anand Rao (NAIC Loss Assessor)",
-      email: "anand.rao@naic.in",
-      company: "National Agriculture Insurance Company (NAIC)",
-      licenseId: "IRDAI-SLA-8842",
-      phone: "+91 80 2234 5678",
-      branch: "Karnataka Zonal Office, Bengaluru",
-      state: "Karnataka"
-    }
+    softBg: "var(--color-amber-soft)"
   },
   ADMIN: {
     key: "ADMIN",
@@ -70,13 +53,7 @@ const ROLE_METADATA = {
     subtitle: "Configure 9-crop agronomic rules, manage policy limits, sensor device registries, and system RBAC.",
     icon: Building2,
     accentColor: "var(--color-info)",
-    softBg: "var(--color-info-soft)",
-    demoCreds: {
-      name: "Pooja V. Kulkarni (System Admin)",
-      email: "admin.pooja@agrishield.org",
-      division: "Agricultural IT & Infrastructure Cell",
-      clearancePin: "SEC-ADMIN-9901"
-    }
+    softBg: "var(--color-info-soft)"
   },
   AUDITOR: {
     key: "AUDITOR",
@@ -85,21 +62,15 @@ const ROLE_METADATA = {
     subtitle: "Audit Hyperledger Fabric smart contract blocks, Merkle tree telemetry roots, and statutory compliance.",
     icon: Layers,
     accentColor: "var(--color-blockchain)",
-    softBg: "var(--color-blockchain-soft)",
-    demoCreds: {
-      name: "V. Sharma (Govt. Ag Audit)",
-      email: "v.sharma@agri.gov.in",
-      agency: "State PMFBY Regulatory & Audit Directorate",
-      govId: "GOV-AUDIT-707",
-      designation: "Principal Agricultural Auditor"
-    }
+    softBg: "var(--color-blockchain-soft)"
   }
 };
 
 export function AuthPage() {
   const { targetRole } = useParams();
   const navigate = useNavigate();
-  const { loginUserSession, registerUserSession, user } = useApp();
+  const { loginUserSession, registerUserSession, addFarm } = useApp();
+  const { lang, t } = useLocale();
 
   // Normalize target role from URL or default to FARMER
   const initialRole = (targetRole && targetRole.toUpperCase() in ROLE_METADATA)
@@ -109,36 +80,36 @@ export function AuthPage() {
   const [activeRole, setActiveRole] = useState(initialRole);
   const [authMode, setAuthMode] = useState("login"); // "login" | "register"
 
-  // Common fields
+  // Common fields (strictly empty defaults)
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
 
-  // Farmer-specific fields
-  const [farmerState, setFarmerState] = useState("Karnataka");
-  const [farmerDistrict, setFarmerDistrict] = useState("Dharwad");
-  const [farmerVillage, setFarmerVillage] = useState("Navalgund");
+  // Farmer-specific fields (strictly empty defaults)
+  const [farmerState, setFarmerState] = useState("");
+  const [farmerDistrict, setFarmerDistrict] = useState("");
+  const [farmerVillage, setFarmerVillage] = useState("");
   const [farmerSurvey, setFarmerSurvey] = useState("");
-  const [farmerAcres, setFarmerAcres] = useState("4.5");
-  const [farmerCrop, setFarmerCrop] = useState("Cotton");
+  const [farmerAcres, setFarmerAcres] = useState("");
+  const [farmerCrop, setFarmerCrop] = useState("");
   const [farmerAadhaar4, setFarmerAadhaar4] = useState("");
 
-  // Insurer-specific fields
-  const [insurerCompany, setInsurerCompany] = useState("National Agriculture Insurance Company (NAIC)");
+  // Insurer-specific fields (strictly empty defaults)
+  const [insurerCompany, setInsurerCompany] = useState("");
   const [insurerLicense, setInsurerLicense] = useState("");
-  const [insurerBranch, setInsurerBranch] = useState("Bengaluru Zonal Office");
-  const [insurerState, setInsurerState] = useState("Karnataka");
+  const [insurerBranch, setInsurerBranch] = useState("");
+  const [insurerState, setInsurerState] = useState("");
 
-  // Admin-specific fields
-  const [adminDivision, setAdminDivision] = useState("Agri-Tech Infrastructure Division");
+  // Admin-specific fields (strictly empty defaults)
+  const [adminDivision, setAdminDivision] = useState("");
   const [adminClearancePin, setAdminClearancePin] = useState("");
 
-  // Auditor-specific fields
-  const [auditorAgency, setAuditorAgency] = useState("PMFBY State Nodal Regulatory Cell");
+  // Auditor-specific fields (strictly empty defaults)
+  const [auditorAgency, setAuditorAgency] = useState("");
   const [auditorGovId, setAuditorGovId] = useState("");
-  const [auditorDesignation, setAuditorDesignation] = useState("Principal Agricultural Auditor");
+  const [auditorDesignation, setAuditorDesignation] = useState("");
 
   // UI status
   const [errorMessage, setErrorMessage] = useState(null);
@@ -158,60 +129,22 @@ export function AuthPage() {
   const activeMeta = ROLE_METADATA[activeRole] || ROLE_METADATA.FARMER;
   const ActiveIcon = activeMeta.icon;
 
-  // Fill role demo credentials
-  const handleFillDemo = () => {
-    const d = activeMeta.demoCreds;
-    setErrorMessage(null);
-    setEmail(d.email);
-    setPassword("Password123!");
-    setFullName(d.name);
-    setPhone(d.phone || "+91 98451 00000");
-
-    if (activeRole === "FARMER") {
-      setFarmerState(d.state);
-      setFarmerDistrict(d.district);
-      setFarmerVillage(d.village);
-      setFarmerSurvey(d.survey);
-      setFarmerAcres(d.acres);
-      setFarmerCrop(d.crop);
-      setFarmerAadhaar4(d.aadhaarLast4);
-    } else if (activeRole === "INSURER") {
-      setInsurerCompany(d.company);
-      setInsurerLicense(d.licenseId);
-      setInsurerBranch(d.branch);
-      setInsurerState(d.state);
-    } else if (activeRole === "ADMIN") {
-      setAdminDivision(d.division);
-      setAdminClearancePin(d.clearancePin);
-    } else if (activeRole === "AUDITOR") {
-      setAuditorAgency(d.agency);
-      setAuditorGovId(d.govId);
-      setAuditorDesignation(d.designation);
-    }
-  };
-
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage(null);
     setLoading(true);
 
     try {
-      // Connect to backend auth if online
-      try {
-        await loginUser(email, password);
-      } catch (apiErr) {
-        console.warn("Backend auth API note:", apiErr.message);
-      }
-
-      // Establish real user session
-      const userData = {
-        id: `USR-${activeRole}-${Math.floor(100 + Math.random() * 900)}`,
-        name: fullName || activeMeta.demoCreds.name,
-        email: email,
-        role: activeRole,
-        state: farmerState || insurerState || "Karnataka",
-        district: farmerDistrict || "Dharwad",
-        aadhaarMasked: farmerAadhaar4 ? `XXXX-XXXX-${farmerAadhaar4}` : "XXXX-XXXX-4819",
+      const res = await loginUser(email, password);
+      const loggedUser = {
+        id: res.user?.id || 1,
+        name: res.user?.full_name || fullName || (email ? email.split("@")[0] : "Authenticated User"),
+        email: res.user?.email || email,
+        role: res.user?.role || activeRole,
+        phone: res.user?.phone || phone || "",
+        state: res.user?.state || farmerState || "",
+        district: res.user?.district || farmerDistrict || "",
+        aadhaarMasked: res.user?.aadhaar_masked || (farmerAadhaar4 ? `XXXX-XXXX-${farmerAadhaar4}` : ""),
         crop: farmerCrop,
         acres: farmerAcres,
         company: insurerCompany,
@@ -219,8 +152,8 @@ export function AuthPage() {
         agency: auditorAgency
       };
 
-      loginUserSession(userData, activeRole);
-      setSuccessMessage(`Authentication successful! Welcome, ${userData.name}.`);
+      loginUserSession(loggedUser, activeRole);
+      setSuccessMessage(`Authentication successful! Welcome, ${loggedUser.name}.`);
 
       setTimeout(() => {
         if (activeRole === "FARMER") navigate("/farmer-dashboard");
@@ -229,7 +162,7 @@ export function AuthPage() {
         else navigate("/blockchain");
       }, 700);
     } catch (err) {
-      setErrorMessage(err.message || "Failed to authenticate");
+      setErrorMessage(err.message || "Failed to authenticate. Please verify email and password.");
     } finally {
       setLoading(false);
     }
@@ -252,19 +185,36 @@ export function AuthPage() {
     setLoading(true);
 
     try {
-      const userData = {
-        id: `USR-${activeRole}-${Math.floor(100 + Math.random() * 900)}`,
-        name: fullName,
+      // 1. Register directly in MySQL
+      const regPayload = {
         email: email,
-        phone: phone,
+        password: password,
+        full_name: fullName,
         role: activeRole,
-        state: activeRole === "FARMER" ? farmerState : insurerState,
-        district: farmerDistrict,
+        phone: phone || "",
+        aadhaar_masked: farmerAadhaar4 ? `XXXX-XXXX-${farmerAadhaar4}` : "",
+        district: farmerDistrict || "",
+        state: activeRole === "FARMER" ? farmerState : (insurerState || "")
+      };
+
+      const newUserRes = await registerUser(regPayload);
+
+      // 2. Authenticate to acquire real JWT token
+      const loginRes = await loginUser(email, password);
+
+      const userData = {
+        id: newUserRes.id || loginRes.user?.id,
+        name: newUserRes.full_name,
+        email: newUserRes.email,
+        phone: newUserRes.phone,
+        role: newUserRes.role,
+        state: newUserRes.state,
+        district: newUserRes.district,
         village: farmerVillage,
         survey: farmerSurvey,
         crop: farmerCrop,
         acres: farmerAcres,
-        aadhaarMasked: farmerAadhaar4 ? `XXXX-XXXX-${farmerAadhaar4}` : "XXXX-XXXX-0000",
+        aadhaarMasked: newUserRes.aadhaar_masked || (farmerAadhaar4 ? `XXXX-XXXX-${farmerAadhaar4}` : ""),
         company: insurerCompany,
         licenseId: insurerLicense,
         division: adminDivision,
@@ -273,7 +223,7 @@ export function AuthPage() {
       };
 
       registerUserSession(userData, activeRole);
-      setSuccessMessage(`Registration complete! Your ${activeMeta.title} account is now active.`);
+      setSuccessMessage(`Registration complete! Account saved in database. Welcome, ${userData.name}.`);
 
       setTimeout(() => {
         if (activeRole === "FARMER") navigate("/farmer-dashboard");
@@ -283,6 +233,74 @@ export function AuthPage() {
       }, 800);
     } catch (err) {
       setErrorMessage(err.message || "Failed to register account");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVoiceRegistrationComplete = async (voiceData) => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setLoading(true);
+
+    try {
+      const regPayload = {
+        full_name: voiceData.fullName,
+        password: voiceData.pin,
+        role: "FARMER",
+        phone: voiceData.phone,
+        aadhaar_masked: `XXXX-XXXX-${voiceData.farmerAadhaar4}`,
+        district: voiceData.farmerDistrict,
+        state: voiceData.farmerState
+      };
+
+      const newUserRes = await registerUser(regPayload);
+      await loginUser(voiceData.phone, voiceData.pin);
+
+      // Persist the farmer's spoken plot directly into the farm registry
+      await addFarm({
+        name: `${voiceData.farmerVillage || voiceData.farmerDistrict} Plot`,
+        surveyNo: voiceData.farmerSurvey,
+        area: voiceData.farmerAcres,
+        village: voiceData.farmerVillage,
+        taluk: voiceData.farmerVillage,
+        district: voiceData.farmerDistrict,
+        state: voiceData.farmerState,
+        soilType: "Loamy Soil",
+        irrigation: "Rainfed / Borewell",
+        activeCrop: voiceData.farmerCrop
+      });
+
+      const userData = {
+        id: newUserRes.id,
+        name: newUserRes.full_name,
+        email: newUserRes.email,
+        phone: newUserRes.phone,
+        role: newUserRes.role,
+        state: newUserRes.state,
+        district: newUserRes.district,
+        village: voiceData.farmerVillage,
+        survey: voiceData.farmerSurvey,
+        crop: voiceData.farmerCrop,
+        acres: voiceData.farmerAcres,
+        aadhaarMasked: newUserRes.aadhaar_masked
+      };
+
+      registerUserSession(userData, "FARMER");
+      const welcomeMsg =
+        lang === "hi"
+          ? `पंजीकरण सफल! स्वागत है ${userData.name}।`
+          : lang === "kn"
+            ? `ನೋಂದಣಿ ಯಶಸ್ವಿಯಾಗಿದೆ! ಸ್ವಾಗತ ${userData.name}.`
+            : `Voice registration complete! Welcome, ${userData.name}.`;
+      setSuccessMessage(welcomeMsg);
+      speakPrompt(welcomeMsg, lang);
+
+      setTimeout(() => {
+        navigate("/farmer-dashboard");
+      }, 900);
+    } catch (err) {
+      setErrorMessage(err.message || "Failed to complete voice registration");
     } finally {
       setLoading(false);
     }
@@ -314,6 +332,9 @@ export function AuthPage() {
                 type="button"
                 onClick={() => {
                   setActiveRole(meta.key);
+                  if (meta.key !== "FARMER" && authMode === "voice") {
+                    setAuthMode("login");
+                  }
                   setErrorMessage(null);
                   setSuccessMessage(null);
                 }}
@@ -388,14 +409,15 @@ export function AuthPage() {
           </div>
         </div>
 
-        {/* Tab Switcher: Sign In vs Register */}
+        {/* Tab Switcher: Sign In vs Register vs Voice Registration */}
         <div style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: activeRole === "FARMER" ? "1fr 1fr 1fr" : "1fr 1fr",
           background: "var(--bg-subtle)",
           padding: 4,
           borderRadius: "var(--radius-sm)",
-          marginBottom: 20
+          marginBottom: 20,
+          gap: 4
         }}>
           <button
             type="button"
@@ -405,7 +427,7 @@ export function AuthPage() {
               borderRadius: "var(--radius-sm)",
               border: "none",
               fontWeight: 700,
-              fontSize: "0.88rem",
+              fontSize: "0.86rem",
               cursor: "pointer",
               background: authMode === "login" ? "var(--bg-surface)" : "transparent",
               color: authMode === "login" ? "var(--color-primary)" : "var(--text-muted)",
@@ -423,7 +445,7 @@ export function AuthPage() {
               borderRadius: "var(--radius-sm)",
               border: "none",
               fontWeight: 700,
-              fontSize: "0.88rem",
+              fontSize: "0.86rem",
               cursor: "pointer",
               background: authMode === "register" ? "var(--bg-surface)" : "transparent",
               color: authMode === "register" ? "var(--color-primary)" : "var(--text-muted)",
@@ -432,7 +454,66 @@ export function AuthPage() {
           >
             Register New {activeMeta.title.split(" ")[0]}
           </button>
+
+          {activeRole === "FARMER" && (
+            <button
+              type="button"
+              onClick={() => { setAuthMode("voice"); setErrorMessage(null); setSuccessMessage(null); }}
+              style={{
+                padding: "10px 12px",
+                borderRadius: "var(--radius-sm)",
+                border: "none",
+                fontWeight: 700,
+                fontSize: "0.86rem",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                background: authMode === "voice" ? "var(--color-primary)" : "transparent",
+                color: authMode === "voice" ? "#fff" : "var(--color-primary)",
+                boxShadow: authMode === "voice" ? "var(--shadow-xs)" : "none"
+              }}
+            >
+              <Mic size={15} />
+              <span>{t("voice_tab_label")}</span>
+            </button>
+          )}
         </div>
+
+        {/* Accessible Voice CTA Banner for Non-Literate Farmers */}
+        {activeRole === "FARMER" && authMode !== "voice" && (
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+            padding: "14px 16px",
+            marginBottom: 18,
+            borderRadius: "var(--radius-md)",
+            background: "var(--color-primary-soft)",
+            border: "1px solid var(--color-primary-tint)"
+          }}>
+            <div style={{ flex: "1 1 260px" }}>
+              <div style={{ fontWeight: 800, fontSize: "0.95rem", color: "var(--color-primary)", display: "flex", alignItems: "center", gap: 6 }}>
+                <Mic size={18} />
+                <span>{t("voice_banner_title")}</span>
+              </div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                {t("voice_banner_subtitle")}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => { setAuthMode("voice"); setErrorMessage(null); setSuccessMessage(null); }}
+            >
+              <Mic size={16} />
+              <span>{t("voice_start_btn")}</span>
+            </button>
+          </div>
+        )}
 
         {/* Status Messages */}
         {successMessage && (
@@ -449,34 +530,6 @@ export function AuthPage() {
           </div>
         )}
 
-        {/* Quick Demo Pre-fill Button */}
-        <div style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "8px 12px",
-          background: "var(--bg-subtle)",
-          borderRadius: "var(--radius-sm)",
-          marginBottom: 18,
-          fontSize: "0.8rem"
-        }}>
-          <span style={{ color: "var(--text-muted)" }}>Testing without typing?</span>
-          <button
-            type="button"
-            onClick={handleFillDemo}
-            style={{
-              background: "none",
-              border: "none",
-              color: "var(--color-primary)",
-              fontWeight: 700,
-              cursor: "pointer",
-              textDecoration: "underline",
-              padding: 0
-            }}
-          >
-            Pre-fill Demo Credentials ({activeMeta.title.split(" ")[0]})
-          </button>
-        </div>
 
         {/* ------------------------------------------------------------- */}
         {/* VIEW 1: SIGN IN FORM */}
@@ -490,7 +543,7 @@ export function AuthPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder={activeRole === "FARMER" ? "e.g. 9845123456 or patil@agrishield.org" : "officer@organization.in"}
+                placeholder={activeRole === "FARMER" ? "Enter mobile number or email" : "Enter official email"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -516,7 +569,7 @@ export function AuthPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="e.g. IRDAI-SLA-8842"
+                  placeholder="Enter IRDAI license or employee ID"
                   value={insurerLicense}
                   onChange={(e) => setInsurerLicense(e.target.value)}
                 />
@@ -529,7 +582,7 @@ export function AuthPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="e.g. SEC-ADMIN-9901"
+                  placeholder="Enter security clearance PIN"
                   value={adminClearancePin}
                   onChange={(e) => setAdminClearancePin(e.target.value)}
                 />
@@ -542,7 +595,7 @@ export function AuthPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="e.g. GOV-AUDIT-707"
+                  placeholder="Enter government clearance ID"
                   value={auditorGovId}
                   onChange={(e) => setAuditorGovId(e.target.value)}
                 />
@@ -584,7 +637,7 @@ export function AuthPage() {
                 <input
                   type="email"
                   className="form-control"
-                  placeholder="name@krishi.in"
+                  placeholder="Enter email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -596,7 +649,7 @@ export function AuthPage() {
                 <input
                   type="tel"
                   className="form-control"
-                  placeholder="+91 98765 43210"
+                  placeholder="Enter 10-digit mobile number"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   required
@@ -618,6 +671,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
+                      placeholder="e.g. Maharashtra, Karnataka"
                       value={farmerState}
                       onChange={(e) => setFarmerState(e.target.value)}
                       required
@@ -629,6 +683,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
+                      placeholder="Enter district"
                       value={farmerDistrict}
                       onChange={(e) => setFarmerDistrict(e.target.value)}
                       required
@@ -642,6 +697,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
+                      placeholder="Enter taluk / village"
                       value={farmerVillage}
                       onChange={(e) => setFarmerVillage(e.target.value)}
                       required
@@ -653,7 +709,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="e.g. SY-482/A"
+                      placeholder="Enter official survey number"
                       value={farmerSurvey}
                       onChange={(e) => setFarmerSurvey(e.target.value)}
                       required
@@ -668,7 +724,9 @@ export function AuthPage() {
                       className="form-control"
                       value={farmerCrop}
                       onChange={(e) => setFarmerCrop(e.target.value)}
+                      required
                     >
+                      <option value="">-- Select Cultivated Crop --</option>
                       <option value="Cotton">Cotton (Gossypium hirsutum)</option>
                       <option value="Paddy (Rice)">Paddy / Rice (Oryza sativa)</option>
                       <option value="Maize">Maize (Zea mays)</option>
@@ -687,6 +745,7 @@ export function AuthPage() {
                       type="number"
                       step="0.1"
                       className="form-control"
+                      placeholder="e.g. 4.5"
                       value={farmerAcres}
                       onChange={(e) => setFarmerAcres(e.target.value)}
                       required
@@ -700,7 +759,7 @@ export function AuthPage() {
                     type="text"
                     maxLength={4}
                     className="form-control"
-                    placeholder="e.g. 4819"
+                    placeholder="Enter last 4 digits"
                     value={farmerAadhaar4}
                     onChange={(e) => setFarmerAadhaar4(e.target.value)}
                     required
@@ -726,7 +785,9 @@ export function AuthPage() {
                     className="form-control"
                     value={insurerCompany}
                     onChange={(e) => setInsurerCompany(e.target.value)}
+                    required
                   >
+                    <option value="">-- Select Insurance Organization --</option>
                     <option value="National Agriculture Insurance Company (NAIC)">National Agriculture Insurance Company (NAIC)</option>
                     <option value="Agriculture Insurance Company of India (AIC)">Agriculture Insurance Company of India (AIC)</option>
                     <option value="HDFC ERGO General Insurance">HDFC ERGO General Insurance</option>
@@ -741,7 +802,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="IRDAI-SLA-8842"
+                      placeholder="Enter IRDAI License ID"
                       value={insurerLicense}
                       onChange={(e) => setInsurerLicense(e.target.value)}
                       required
@@ -753,6 +814,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
+                      placeholder="Enter state"
                       value={insurerState}
                       onChange={(e) => setInsurerState(e.target.value)}
                       required
@@ -765,6 +827,7 @@ export function AuthPage() {
                   <input
                     type="text"
                     className="form-control"
+                    placeholder="Enter regional branch location"
                     value={insurerBranch}
                     onChange={(e) => setInsurerBranch(e.target.value)}
                     required
@@ -786,6 +849,7 @@ export function AuthPage() {
                   <input
                     type="text"
                     className="form-control"
+                    placeholder="Enter operations division"
                     value={adminDivision}
                     onChange={(e) => setAdminDivision(e.target.value)}
                     required
@@ -819,6 +883,7 @@ export function AuthPage() {
                   <input
                     type="text"
                     className="form-control"
+                    placeholder="Enter regulatory agency"
                     value={auditorAgency}
                     onChange={(e) => setAuditorAgency(e.target.value)}
                     required
@@ -831,7 +896,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="e.g. GOV-AUDIT-707"
+                      placeholder="Enter government employee ID"
                       value={auditorGovId}
                       onChange={(e) => setAuditorGovId(e.target.value)}
                       required
@@ -843,6 +908,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       className="form-control"
+                      placeholder="Enter designation"
                       value={auditorDesignation}
                       onChange={(e) => setAuditorDesignation(e.target.value)}
                       required
@@ -889,6 +955,20 @@ export function AuthPage() {
               <ArrowRight size={16} />
             </button>
           </form>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* VIEW 3: VOICE-GUIDED FARMER REGISTRATION WIZARD */}
+        {/* ------------------------------------------------------------- */}
+        {activeRole === "FARMER" && authMode === "voice" && (
+          <VoiceRegistrationWizard
+            onComplete={handleVoiceRegistrationComplete}
+            onCancel={() => {
+              setAuthMode("register");
+              setErrorMessage(null);
+            }}
+            isSubmitting={loading}
+          />
         )}
       </div>
     </div>
